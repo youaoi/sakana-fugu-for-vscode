@@ -1,0 +1,15 @@
+.vscode/**
+.vscode-test/**
+.tmp/**
+.github/**
+.githooks/**
+.env
+src/**
+.gitignore
+icons/sakana-statusbar.svg
+icons/font/sakana-icons.ts
+eslint.config.js
+tsconfig.json
+**/*.map
+node_modules/**
+*.vsix

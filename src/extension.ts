@@ -28,6 +28,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }
 
     await context.secrets.store(API_KEY_SECRET, apiKey.trim());
+    statusBar.setApiKeyState('ok');
     vscode.window.showInformationMessage('sakana.ai API key was updated.');
   });
 
@@ -43,6 +44,7 @@ export function activate(context: vscode.ExtensionContext): void {
         return apiKey;
       }
 
+      statusBar.setApiKeyState('missing');
       const selected = await vscode.window.showInformationMessage(
         'sakana.ai API key is required to use fugu models.',
         'Configure API Key'
@@ -55,9 +57,17 @@ export function activate(context: vscode.ExtensionContext): void {
 
       return undefined;
     },
+    onAuthError: () => {
+      statusBar.setApiKeyState('invalid');
+    },
     onUsage: (usage) => {
       statusBar.recordUsage(usage.totalTokens, usage.tokenLimit);
     }
+  });
+
+  // 起動時に API Key の有無を確認してステータスバーに反映する
+  context.secrets.get(API_KEY_SECRET).then((key) => {
+    statusBar.setApiKeyState(key ? 'ok' : 'missing');
   });
 
   context.subscriptions.push(
@@ -68,6 +78,13 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration('sakana.tokenLimit')) {
         statusBar.refresh();
+      }
+    }),
+    // シークレットが外部から変更された場合も状態を更新する
+    context.secrets.onDidChange(async (e) => {
+      if (e.key === API_KEY_SECRET) {
+        const key = await context.secrets.get(API_KEY_SECRET);
+        statusBar.setApiKeyState(key ? 'ok' : 'missing');
       }
     }),
     vscode.lm.registerLanguageModelChatProvider('sakana-ai', provider)

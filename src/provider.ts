@@ -7,6 +7,8 @@ interface SakanaUsage {
 
 interface SakanaProviderOptions {
   readApiKey: () => Promise<string | undefined>;
+  /** API Key の認証失敗時に呼び出されるコールバック */
+  onAuthError: () => void;
   onUsage: (usage: SakanaUsage) => void;
 }
 
@@ -101,7 +103,29 @@ export class SakanaChatModelProvider implements vscode.LanguageModelChatProvider
 
       const body = await response.json() as SakanaChatCompletionResponse;
       if (!response.ok) {
-        throw new Error(body.error?.message ?? `sakana.ai request failed with status ${response.status}`);
+        const message = body.error?.message ?? `sakana.ai request failed with status ${response.status}`;
+        // 認証失敗時はステータスバーの状態を更新する
+        if (response.status === 401) {
+          this.options.onAuthError();
+          const action = await vscode.window.showErrorMessage(
+            'sakana.ai: API Key の認証に失敗しました。API Key を確認してください。',
+            'API Key を設定'
+          );
+          if (action === 'API Key を設定') {
+            await vscode.commands.executeCommand('sakana.configureApiKey');
+          }
+        }
+        // サブスクリプション未登録の場合はアクション付き通知を表示する
+        if (response.status === 402 || /no active subscription/i.test(message)) {
+          const action = await vscode.window.showErrorMessage(
+            'sakana.ai: アクティブなサブスクリプションがありません。sakana.ai でサブスクリプションを確認してください。',
+            'サブスクリプションを管理'
+          );
+          if (action === 'サブスクリプションを管理') {
+            await vscode.env.openExternal(vscode.Uri.parse('https://console.sakana.ai/billing'));
+          }
+        }
+        throw new Error(message);
       }
 
       const content = this.extractContent(body.choices?.[0]);

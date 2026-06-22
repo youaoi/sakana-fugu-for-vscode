@@ -1,0 +1,143 @@
+{
+  "$schema": "./actions.schema.json",
+  "actions": [
+    {
+      "id": "setup-install-dependencies",
+      "section": "セットアップ",
+      "name": "依存関係をインストール",
+      "cwd": "${workspaceFolder}",
+      "description": "開発開始前に依存関係をインストールします",
+      "confirmBeforeRun": true,
+      "reuseTerminal": false,
+      "commands": [
+        "npm install"
+      ]
+    },
+    {
+      "id": "setup-hooks",
+      "section": "セットアップ",
+      "name": "Git Hooks を設定",
+      "cwd": "${workspaceFolder}",
+      "description": ".githooks を有効にします (npm run setup:hooks)",
+      "commands": [
+        "npm run setup:hooks"
+      ]
+    },
+    {
+      "id": "build-compile",
+      "section": "ビルド",
+      "name": "Compile",
+      "cwd": "${workspaceFolder}",
+      "description": "TypeScript をコンパイルします",
+      "commands": [
+        "npm run compile"
+      ]
+    },
+    {
+      "id": "build-watch",
+      "section": "ビルド",
+      "name": "Watch Compile",
+      "cwd": "${workspaceFolder}",
+      "description": "TypeScript の変更を監視して自動コンパイルします",
+      "reuseTerminal": false,
+      "commands": [
+        "npm run watch"
+      ]
+    },
+    {
+      "id": "build-icon-font",
+      "section": "ビルド",
+      "name": "アイコンフォント再生成",
+      "cwd": "${workspaceFolder}",
+      "description": "icons/sakana-statusbar.svg から woff2 フォントを再生成します",
+      "commands": [
+        "npx fantasticon icons -o icons/font -n sakana-icons -t woff2 -g ts"
+      ]
+    },
+    {
+      "id": "build-icon-png",
+      "section": "ビルド",
+      "name": "icon.png を再生成",
+      "cwd": "${workspaceFolder}",
+      "description": "icon.svg から 128x128 の icon.png を生成します",
+      "commands": [
+        "rsvg-convert -w 128 -h 128 icon.svg -o icon.png"
+      ]
+    },
+    {
+      "id": "run-extension-host",
+      "section": "実行",
+      "name": "Run Extension Host",
+      "cwd": "${workspaceFolder}",
+      "description": "ビルド後に Extension Development Host を新しいウィンドウで起動します",
+      "reuseTerminal": false,
+      "commands": [
+        "npm run compile && code --new-window --extensionDevelopmentPath ."
+      ]
+    },
+    {
+      "id": "debug-extension-host",
+      "section": "デバッグ",
+      "name": "Debug Extension Host",
+      "cwd": "${workspaceFolder}",
+      "description": "ビルド後に inspect ポート付きで Extension Development Host を起動します",
+      "variables": [
+        {
+          "name": "inspectPort",
+          "options": [
+            "9229",
+            "9333",
+            "*"
+          ]
+        }
+      ],
+      "reuseTerminal": false,
+      "commands": [
+        "npm run compile && code --new-window --inspect-extensions=${inspectPort} --extensionDevelopmentPath ."
+      ]
+    },
+    {
+      "id": "release-package",
+      "section": "リリース",
+      "name": "Package (VSIX)",
+      "cwd": "${workspaceFolder}",
+      "description": "VSIX パッケージを生成します",
+      "confirmBeforeRun": true,
+      "commands": [
+        "npx vsce package --no-dependencies"
+      ]
+    },
+    {
+      "id": "release-publish",
+      "section": "リリース",
+      "name": "Publish to Marketplace",
+      "cwd": "${workspaceFolder}",
+      "description": ".env の VSCE_PAT を使って Marketplace に公開します",
+      "confirmBeforeRun": true,
+      "reuseTerminal": false,
+      "commands": [
+        "source .env && npx vsce publish --no-dependencies -p $VSCE_PAT"
+      ]
+    },
+    {
+      "id": "release-full",
+      "section": "リリース",
+      "name": "Full Release (compile → package → publish)",
+      "cwd": "${workspaceFolder}",
+      "description": "コンパイルを通してから Marketplace に公開するフルリリース手順です",
+      "confirmBeforeRun": true,
+      "reuseTerminal": false,
+      "commands": [
+        "npm run compile",
+        "source .env && npx vsce publish --no-dependencies -p $VSCE_PAT"
+      ]
+    }
+  ],
+  "sections": [
+    "セットアップ",
+    "ビルド",
+    "実行",
+    "デバッグ",
+    "リリース"
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "name": "sakana-fugu-for-vscode",
+  "displayName": "Sakana Fugu for VS Code",
+  "description": "Use sakana.ai (fugu, fugu-ultra) as chat models in VS Code with token usage in the status bar.",
+  "version": "0.0.1",
+  "publisher": "youaoi",
+  "license": "ISC",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/youaoi/sakana-fugu-for-vscode.git"
+  },
+  "bugs": {
+    "url": "https://github.com/youaoi/sakana-fugu-for-vscode/issues"
+  },
+  "homepage": "https://github.com/youaoi/sakana-fugu-for-vscode#readme",
+  "engines": {
+    "vscode": "^1.104.0"
+  },
+  "categories": [
+    "AI",
+    "Chat"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onCommand:sakana.configureApiKey",
+    "onCommand:sakana.openOverview",
+    "onCommand:sakana.resetTokenUsage"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languageModelChatProviders": [
+      {
+        "vendor": "sakana-ai",
+        "displayName": "sakana.ai",
+        "managementCommand": "sakana.configureApiKey"
+      }
+    ],
+    "commands": [
+      {
+        "command": "sakana.configureApiKey",
+        "title": "Sakana: Configure API Key"
+      },
+      {
+        "command": "sakana.openOverview",
+        "title": "Sakana: Open Usage Overview"
+      },
+      {
+        "command": "sakana.resetTokenUsage",
+        "title": "Sakana: Reset Token Usage"
+      }
+    ],
+    "configuration": {
+      "title": "Sakana",
+      "properties": {
+        "sakana.apiBaseUrl": {
+          "type": "string",
+          "default": "https://api.sakana.ai/v1",
+          "description": "Base URL for sakana.ai API requests."
+        },
+        "sakana.tokenLimit": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "description": "Optional monthly token limit. 0 means unknown."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "lint": "eslint src --ext .ts",
+    "test": "echo \"No tests configured\""
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.4",
+    "@types/vscode": "^1.104.0",
+    "@typescript-eslint/eslint-plugin": "^8.36.0",
+    "@typescript-eslint/parser": "^8.36.0",
+    "eslint": "^9.30.1",
+    "typescript": "^5.8.3"
+  }
+}

@@ -12,9 +12,35 @@ interface SakanaProviderOptions {
   onUsage: (usage: SakanaUsage) => void;
 }
 
+interface OpenAIChatMessage {
+  role: 'user' | 'assistant' | 'tool';
+  content?: string | null;
+  tool_calls?: OpenAIToolCall[];
+  tool_call_id?: string;
+}
+
+interface OpenAIToolCall {
+  id: string;
+  type: 'function';
+  function: {
+    name: string;
+    arguments: string;
+  };
+}
+
+interface OpenAIToolDefinition {
+  type: 'function';
+  function: {
+    name: string;
+    description: string;
+    parameters: object;
+  };
+}
+
 interface SakanaChatCompletionChoice {
   message?: {
-    content?: string | Array<{ type?: string; text?: string }>;
+    content?: string | Array<{ type?: string; text?: string }> | null;
+    tool_calls?: OpenAIToolCall[];
   };
 }
 
@@ -27,6 +53,14 @@ interface SakanaChatCompletionResponse {
   error?: {
     message?: string;
   };
+}
+
+interface SakanaChatCompletionRequest {
+  model: string;
+  messages: OpenAIChatMessage[];
+  stream: false;
+  tools?: OpenAIToolDefinition[];
+  tool_choice?: 'auto' | 'required' | { type: 'function'; function: { name: string } };
 }
 
 const MODELS: vscode.LanguageModelChatInformation[] = [
@@ -68,7 +102,7 @@ export class SakanaChatModelProvider implements vscode.LanguageModelChatProvider
   async provideLanguageModelChatResponse(
     model: vscode.LanguageModelChatInformation,
     messages: readonly vscode.LanguageModelChatRequestMessage[],
-    _options: vscode.ProvideLanguageModelChatResponseOptions,
+    options: vscode.ProvideLanguageModelChatResponseOptions,
     progress: vscode.Progress<vscode.LanguageModelResponsePart>,
     token: vscode.CancellationToken
   ): Promise<void> {
@@ -78,14 +112,17 @@ export class SakanaChatModelProvider implements vscode.LanguageModelChatProvider
     }
 
     const apiBaseUrl = vscode.workspace.getConfiguration('sakana').get<string>('apiBaseUrl', 'https://api.sakana.ai/v1').replace(/\/$/, '');
-    const payload = {
+    const payload: SakanaChatCompletionRequest = {
       model: model.id,
-      messages: messages.map((message) => ({
-        role: message.role === vscode.LanguageModelChatMessageRole.Assistant ? 'assistant' : 'user',
-        content: this.toText(message.content)
-      })),
+      messages: this.convertMessages(messages),
       stream: false
     };
+
+    const tools = this.convertTools(options.tools);
+    if (tools) {
+      payload.tools = tools;
+      payload.tool_choice = this.convertToolMode(options.toolMode, options.tools);
+    }
 
     const controller = new AbortController();
     const cancellation = token.onCancellationRequested(() => controller.abort());
@@ -128,10 +165,7 @@ export class SakanaChatModelProvider implements vscode.LanguageModelChatProvider
         throw new Error(message);
       }
 
-      const content = this.extractContent(body.choices?.[0]);
-      if (content.length > 0) {
-        progress.report(new vscode.LanguageModelTextPart(content));
-      }
+      this.reportResponse(body.choices?.[0], progress);
 
       this.options.onUsage({
         totalTokens: body.usage?.total_tokens,
@@ -143,28 +177,175 @@ export class SakanaChatModelProvider implements vscode.LanguageModelChatProvider
   }
 
   async provideTokenCount(_model: vscode.LanguageModelChatInformation, text: string | vscode.LanguageModelChatRequestMessage, _token: vscode.CancellationToken): Promise<number> {
-    const plain = typeof text === 'string' ? text : this.toText(text.content);
+    const plain = typeof text === 'string' ? text : this.messageToText(text);
     return Math.max(1, Math.ceil(plain.length / 4));
   }
 
-  private toText(content: readonly (vscode.LanguageModelInputPart | unknown)[]): string {
-    const values = content.map((part) => {
-      if (part instanceof vscode.LanguageModelTextPart) {
-        return part.value;
+  private convertMessages(messages: readonly vscode.LanguageModelChatRequestMessage[]): OpenAIChatMessage[] {
+    const result: OpenAIChatMessage[] = [];
+
+    for (const message of messages) {
+      if (message.role === vscode.LanguageModelChatMessageRole.Assistant) {
+        const text = this.extractTextParts(message.content);
+        const toolCalls = message.content
+          .filter((part): part is vscode.LanguageModelToolCallPart => part instanceof vscode.LanguageModelToolCallPart)
+          .map((part) => ({
+            id: part.callId,
+            type: 'function' as const,
+            function: {
+              name: part.name,
+              arguments: JSON.stringify(part.input)
+            }
+          }));
+
+        const assistantMessage: OpenAIChatMessage = {
+          role: 'assistant',
+          content: text.length > 0 ? text : null
+        };
+
+        if (toolCalls.length > 0) {
+          assistantMessage.tool_calls = toolCalls;
+        }
+
+        result.push(assistantMessage);
+        continue;
       }
 
-      if (typeof part === 'string') {
-        return part;
+      const text = this.extractTextParts(message.content);
+      if (text.length > 0) {
+        result.push({ role: 'user', content: text });
       }
 
-      return '';
-    }).filter((value) => value.length > 0);
+      for (const part of message.content) {
+        if (part instanceof vscode.LanguageModelToolResultPart) {
+          result.push({
+            role: 'tool',
+            tool_call_id: part.callId,
+            content: this.toolResultToText(part)
+          });
+        }
+      }
+    }
 
-    return values.join('\n');
+    return result;
   }
 
-  private extractContent(choice?: SakanaChatCompletionChoice): string {
-    const content = choice?.message?.content;
+  private convertTools(tools?: readonly vscode.LanguageModelChatTool[]): OpenAIToolDefinition[] | undefined {
+    if (!tools || tools.length === 0) {
+      return undefined;
+    }
+
+    return tools.map((tool) => ({
+      type: 'function',
+      function: {
+        name: tool.name,
+        description: tool.description,
+        parameters: tool.inputSchema ?? { type: 'object', properties: {} }
+      }
+    }));
+  }
+
+  private convertToolMode(
+    toolMode: vscode.LanguageModelChatToolMode,
+    tools?: readonly vscode.LanguageModelChatTool[]
+  ): SakanaChatCompletionRequest['tool_choice'] {
+    if (!tools || tools.length === 0) {
+      return 'auto';
+    }
+
+    if (toolMode === vscode.LanguageModelChatToolMode.Required) {
+      if (tools.length === 1) {
+        return { type: 'function', function: { name: tools[0].name } };
+      }
+      return 'required';
+    }
+
+    return 'auto';
+  }
+
+  private reportResponse(choice: SakanaChatCompletionChoice | undefined, progress: vscode.Progress<vscode.LanguageModelResponsePart>): void {
+    const message = choice?.message;
+    if (!message) {
+      return;
+    }
+
+    const content = this.extractContent(message);
+    if (content.length > 0) {
+      progress.report(new vscode.LanguageModelTextPart(content));
+    }
+
+    for (const toolCall of message.tool_calls ?? []) {
+      progress.report(new vscode.LanguageModelToolCallPart(
+        toolCall.id,
+        toolCall.function.name,
+        this.parseToolCallInput(toolCall.function.arguments)
+      ));
+    }
+  }
+
+  private parseToolCallInput(argumentsJson: string | undefined): object {
+    if (!argumentsJson) {
+      return {};
+    }
+
+    try {
+      const input = JSON.parse(argumentsJson) as unknown;
+      return input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+    } catch {
+      throw new Error(`sakana.ai returned invalid tool call arguments: ${argumentsJson}`);
+    }
+  }
+
+  private messageToText(message: vscode.LanguageModelChatRequestMessage): string {
+    const parts: string[] = [this.extractTextParts(message.content)];
+
+    for (const part of message.content) {
+      if (part instanceof vscode.LanguageModelToolCallPart) {
+        parts.push(JSON.stringify({ tool: part.name, input: part.input }));
+      } else if (part instanceof vscode.LanguageModelToolResultPart) {
+        parts.push(this.toolResultToText(part));
+      }
+    }
+
+    return parts.filter((value) => value.length > 0).join('\n');
+  }
+
+  private extractTextParts(content: readonly (vscode.LanguageModelInputPart | unknown)[]): string {
+    return content
+      .map((part) => {
+        if (part instanceof vscode.LanguageModelTextPart) {
+          return part.value;
+        }
+
+        if (typeof part === 'string') {
+          return part;
+        }
+
+        return '';
+      })
+      .filter((value) => value.length > 0)
+      .join('\n');
+  }
+
+  private toolResultToText(part: vscode.LanguageModelToolResultPart): string {
+    return part.content
+      .map((item) => {
+        if (item instanceof vscode.LanguageModelTextPart) {
+          return item.value;
+        }
+
+        if (typeof item === 'string') {
+          return item;
+        }
+
+        return '';
+      })
+      .filter((value) => value.length > 0)
+      .join('\n');
+  }
+
+  private extractContent(message: SakanaChatCompletionChoice['message']): string {
+    const content = message?.content;
     if (typeof content === 'string') {
       return content;
     }

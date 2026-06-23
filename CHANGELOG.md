@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Agent モードでファイル編集などのツール呼び出しが動作しない問題を修正
+  - `ProvideLanguageModelChatResponseOptions` の `tools` / `toolMode` を sakana.ai API の `tools` / `tool_choice` に転送
+  - 会話履歴の `LanguageModelToolCallPart` / `LanguageModelToolResultPart` を OpenAI 互換形式に変換
+  - API レスポンスの `tool_calls` を `LanguageModelToolCallPart` として VS Code に返却
+
 ## [0.0.1] - 2026-06-22
 
 ### Added

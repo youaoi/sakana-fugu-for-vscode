@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- VS Code Chat のモデル一覧に日本語特化モデル Sakana Namazu（`sakana-namazu`、256K context）を追加
+
 ## [0.1.0] - 2026-06-23
 
 ### Fixed

@@ -89,6 +89,19 @@ const MODELS: vscode.LanguageModelChatInformation[] = [
       toolCalling: true,
       imageInput: false
     }
+  },
+  {
+    id: 'sakana-namazu',
+    name: 'Sakana Namazu',
+    family: 'sakana-namazu',
+    version: '1.0',
+    maxInputTokens: 190464,
+    maxOutputTokens: 65536,
+    tooltip: 'sakana.ai Sakana Namazu model',
+    capabilities: {
+      toolCalling: true,
+      imageInput: false
+    }
   }
 ];
 

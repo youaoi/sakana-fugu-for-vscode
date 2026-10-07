@@ -2,7 +2,7 @@
   "name": "sakana-fugu-for-vscode",
   "displayName": "Sakana Fugu for VS Code",
   "description": "Use sakana.ai (fugu, fugu-ultra) as chat models in VS Code with token usage in the status bar.",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "publisher": "okasy",
   "license": "MIT",
   "repository": {

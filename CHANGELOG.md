@@ -5,6 +5,11 @@
 ### Added
 
 - VS Code Chat のモデル一覧に日本語特化モデル Sakana Namazu（`sakana-namazu`、256K context）を追加
+- Fugu、Fugu Ultra、Fugu Max の High / XHigh モデル行を追加。VS Code の登録値を入力991,808・出力予約8,192の合計1,000,000 tokensに設定
+
+### Changed
+
+- トークン数の概算をASCII 4文字/トークン、ASCII以外1コードポイント/トークンの保守的な計算へ変更
 
 ## [0.1.0] - 2026-06-23
 

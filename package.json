@@ -1,7 +1,7 @@
 {
   "name": "sakana-fugu-for-vscode",
   "displayName": "Sakana Fugu for VS Code",
-  "description": "Use sakana.ai (fugu, fugu-ultra) as chat models in VS Code with token usage in the status bar.",
+  "description": "Use Sakana Fugu, Fugu Ultra, Fugu Max, and Namazu chat models in VS Code with token usage in the status bar.",
   "version": "0.1.0",
   "publisher": "okasy",
   "license": "MIT",
@@ -82,7 +82,7 @@
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "lint": "eslint src --ext .ts",
-    "test": "echo \"No tests configured\""
+    "test": "npm run compile && node --test"
   },
   "devDependencies": {
     "@types/node": "^24.0.4",

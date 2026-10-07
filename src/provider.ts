@@ -1,4 +1,12 @@
 import * as vscode from 'vscode';
+import {
+  estimateTokenCount,
+  FUGU_MAX_INPUT_TOKENS,
+  FUGU_MAX_OUTPUT_TOKENS,
+  FUGU_MODEL_VARIANTS,
+  getFuguModelRequestOptions,
+  ReasoningEffort
+} from './modelMetadata';
 
 interface SakanaUsage {
   totalTokens?: number;
@@ -59,50 +67,42 @@ interface SakanaChatCompletionRequest {
   model: string;
   messages: OpenAIChatMessage[];
   stream: false;
+  reasoning_effort?: ReasoningEffort;
   tools?: OpenAIToolDefinition[];
   tool_choice?: 'auto' | 'required' | { type: 'function'; function: { name: string } };
 }
 
-const MODELS: vscode.LanguageModelChatInformation[] = [
-  {
-    id: 'fugu',
-    name: 'Fugu',
-    family: 'fugu',
-    version: '1',
-    maxInputTokens: 120000,
-    maxOutputTokens: 8192,
-    tooltip: 'sakana.ai fugu model',
-    capabilities: {
-      toolCalling: true,
-      imageInput: false
-    }
-  },
-  {
-    id: 'fugu-ultra',
-    name: 'Fugu Ultra',
-    family: 'fugu',
-    version: '1',
-    maxInputTokens: 120000,
-    maxOutputTokens: 8192,
-    tooltip: 'sakana.ai fugu ultra model',
-    capabilities: {
-      toolCalling: true,
-      imageInput: false
-    }
-  },
-  {
-    id: 'sakana-namazu',
-    name: 'Sakana Namazu',
-    family: 'sakana-namazu',
-    version: '1.0',
-    maxInputTokens: 190464,
-    maxOutputTokens: 65536,
-    tooltip: 'sakana.ai Sakana Namazu model',
-    capabilities: {
-      toolCalling: true,
-      imageInput: false
-    }
+const FUGU_MODELS: vscode.LanguageModelChatInformation[] = FUGU_MODEL_VARIANTS.map((model) => ({
+  id: model.id,
+  name: model.name,
+  family: 'fugu',
+  version: '1',
+  maxInputTokens: FUGU_MAX_INPUT_TOKENS,
+  maxOutputTokens: FUGU_MAX_OUTPUT_TOKENS,
+  tooltip: `sakana.ai Fugu model (${model.reasoningEffort})`,
+  capabilities: {
+    toolCalling: true,
+    imageInput: false
   }
+}));
+
+const NAMAZU_MODEL: vscode.LanguageModelChatInformation = {
+  id: 'sakana-namazu',
+  name: 'Sakana Namazu',
+  family: 'sakana-namazu',
+  version: '1.0',
+  maxInputTokens: 190464,
+  maxOutputTokens: 65536,
+  tooltip: 'sakana.ai Sakana Namazu model',
+  capabilities: {
+    toolCalling: true,
+    imageInput: false
+  }
+};
+
+const MODELS: vscode.LanguageModelChatInformation[] = [
+  ...FUGU_MODELS,
+  NAMAZU_MODEL
 ];
 
 export class SakanaChatModelProvider implements vscode.LanguageModelChatProvider {
@@ -125,11 +125,16 @@ export class SakanaChatModelProvider implements vscode.LanguageModelChatProvider
     }
 
     const apiBaseUrl = vscode.workspace.getConfiguration('sakana').get<string>('apiBaseUrl', 'https://api.sakana.ai/v1').replace(/\/$/, '');
+    const modelOptions = getFuguModelRequestOptions(model.id);
     const payload: SakanaChatCompletionRequest = {
-      model: model.id,
+      model: modelOptions?.apiModelId ?? model.id,
       messages: this.convertMessages(messages),
       stream: false
     };
+
+    if (modelOptions) {
+      payload.reasoning_effort = modelOptions.reasoningEffort;
+    }
 
     const tools = this.convertTools(options.tools);
     if (tools) {
@@ -191,7 +196,7 @@ export class SakanaChatModelProvider implements vscode.LanguageModelChatProvider
 
   async provideTokenCount(_model: vscode.LanguageModelChatInformation, text: string | vscode.LanguageModelChatRequestMessage, _token: vscode.CancellationToken): Promise<number> {
     const plain = typeof text === 'string' ? text : this.messageToText(text);
-    return Math.max(1, Math.ceil(plain.length / 4));
+    return estimateTokenCount(plain);
   }
 
   private convertMessages(messages: readonly vscode.LanguageModelChatRequestMessage[]): OpenAIChatMessage[] {

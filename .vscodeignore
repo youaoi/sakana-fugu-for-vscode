@@ -3,6 +3,7 @@
 test/**
 .tmp/**
 .github/**
+.agents/**
 .githooks/**
 .env
 src/**
